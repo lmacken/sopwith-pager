@@ -52,6 +52,9 @@ static void ChangeKeyBinding(const struct menuitem *item)
 
 	swcolor(1);
 	swposcur(1, 22);
+#ifdef PAGER
+	if (!pager_buttons())
+#endif
 	swputs("   ESC - Cancel");
 
 	Vid_Update();
@@ -133,6 +136,9 @@ void FullscreenBackground(void *_title)
 	swcolor(1);
 
 	swposcur(1, 22);
+#ifdef PAGER
+	if (!pager_buttons())
+#endif
 	swputs("   ESC - Exit Menu");
 
 	swposcur(0, 5);

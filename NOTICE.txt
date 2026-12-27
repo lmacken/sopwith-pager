@@ -1,0 +1,33 @@
+SDL Sopwith for the Hak5 WiFi Pineapple Pager
+
+A port made by a fan, for nothing. WiFi Pineapple is a trademark of its owner,
+who has nothing to do with it. There is NO WARRANTY, to the extent the law
+permits: see COPYING.md.
+
+What is in it, and under which terms:
+
+SDL Sopwith 2.9.0 (https://github.com/fragglet/sdl-sopwith)
+  Copyright (C) 1984-1987 BMB Compuscience Canada
+  Copyright (C) 1984-2000 David L. Clark
+  Copyright (C) 2001-2024 Simon Howard, Jesse Smith
+  and Christoph Reichenbach (AUTHORS)
+  GNU General Public License, version 2 or later (COPYING.md)
+Lines were added to six of its files for the Pager, in December 2026: the
+source has a list of them in engine/UPSTREAM.
+
+Its letters (src/font.h), from SDL_gfx
+  Copyright (C) 2001 A. Schiffler, Copyright (C) 2001-2005 Simon Howard
+  GNU Lesser General Public License, version 2.1 or later
+Yocton, which reads its mission files (src/yocton.c)
+  Copyright (c) 2022 Simon Howard
+  ISC License, in the file itself
+
+The part for the Pager
+  Copyright (C) 2026 Luke Macken
+  GNU General Public License, version 2 or later (COPYING.md)
+
+musl, the C library (in the built program)
+  Copyright (C) 2005-2020 Rich Felker, et al.
+  MIT License, and others for parts of it (MUSL.TXT)
+
+The source of all this is at https://github.com/lmacken/sopwith-pager

@@ -87,6 +87,18 @@ typedef enum {
 #define TARGHITCOUNT    10              /*  Target hit count before explod'n*/
 
 #define SCR_WDTH        320             /*  Screen Width                    */
+#ifdef PAGER
+/* The Pager's panel is 480 wide. A flight is given all of it; the title and
+ * the menus are drawn 320 wide, as they are made for: pager/pager_video.c. */
+#undef SCR_WDTH
+extern int pager_width;
+#define SCR_WDTH        pager_width
+void pager_clear(void);
+void pager_flight(void);
+bool pager_buttons(void);
+bool pager_help(int row);
+void pager_ended(void);
+#endif
 #define SCR_HGHT        200             /*  Screen Height                   */
 
 #define SCR_CENTR       ((SCR_WDTH / 2) - 8) /*  Centre column of screen */

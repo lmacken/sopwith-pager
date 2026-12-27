@@ -30,6 +30,11 @@ void swend(char *msg, bool update)
 	if (playmode == PLAYMODE_ASYNCH) {
 		closmsg = asynclos();
 	}
+#ifdef PAGER
+	if (playmode == PLAYMODE_ASYNCH) {
+		pager_ended();
+	}
+#endif
 
 	puts("\n");
 	if (closmsg) {

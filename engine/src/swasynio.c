@@ -25,6 +25,10 @@
 #include "swtitle.h"
 
 #define ABORTMSG "\n\n         (Ctrl-C to abort)"
+#ifdef PAGER
+#undef ABORTMSG
+#define ABORTMSG ""
+#endif
 
 int asynport = DEFAULT_PORT;
 enum asyn_mode asynmode;

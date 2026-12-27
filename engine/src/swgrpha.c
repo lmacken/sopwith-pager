@@ -28,6 +28,10 @@
 #include "swtext.h"
 
 #define NOTIFICATION_BUF_SIZE ((SCR_WDTH / 8) + 1)
+#ifdef PAGER
+#undef NOTIFICATION_BUF_SIZE
+#define NOTIFICATION_BUF_SIZE ((480 / 8) + 1)
+#endif
 #define NOTIFICATION_TIME_MS  2000
 
 static char notification_buf[NOTIFICATION_BUF_SIZE] = "";
@@ -123,6 +127,11 @@ static void PrintHelp(void)
 			}
 		}
 	}
+#ifdef PAGER
+	if (pager_help(i + 3)) {
+		return;
+	}
+#endif
 	snprintf(buf, sizeof(buf), "%-11s- %s", "Restart", "Ctrl-R");
 	swposcur(1, i + 3);
 	swputs(buf);
@@ -138,6 +147,9 @@ void swdisp(void)
 	OBJECTS *ob;
 
 	Vid_ClearBuf();
+#ifdef PAGER
+	pager_flight();
+#endif
 
 	// display the status bar
 	dispstatusbar();

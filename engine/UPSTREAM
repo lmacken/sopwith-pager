@@ -1,0 +1,35 @@
+Where the source in this directory comes from:
+
+src, maps, doc,      SDL Sopwith 2.9.0, https://github.com/fragglet/sdl-sopwith,
+AUTHORS, COPYING.md, commit d364bc2641043f6dc5f47e8534b2742f3efeaddb (tag sdl-sopwith-2.9.0)
+FAQ.md, NEWS.md,
+PHILOSOPHY.md,
+README.md
+pager,               written for the Pager: what upstream has in src/sdl, again
+Makefile.pager
+
+The game is upstream's. In December 2026, lines were added to these files, for the
+Pager, and nothing in them was changed or taken out:
+
+src/sw.h          the width of the picture, SCR_WDTH, is not always 320: the Pager's
+                  panel is 480 wide, and a flight is given all of it
+src/video.c       when the picture is wiped, what comes next is 320 wide: the title
+                  and the menus are drawn as they are made
+src/swgrpha.c     a flight's picture is as wide as the setting says; the room for
+                  a notice is for 480; the help at the start of a flight says where
+                  the Pager has what upstream has on Ctrl-R and Ctrl-Q
+src/swmenu.c      two lines that name the Escape key are left out if there is no
+                  keyboard: a line under the picture says what the buttons do
+src/swasynio.c    so is "(Ctrl-C to abort)"
+src/swend.c       where a game over the network ends, upstream ends the program:
+                  on the Pager the game starts again, at its title
+
+Each addition is between "#ifdef PAGER" and "#endif". Without those lines, every file
+is upstream's again, byte for byte: tests/upstream.sha256 has what they were, and
+"tests/run engine" compares. Built without them ("make -f Makefile.pager HOST=1
+PLAIN=1"), the game is upstream's on the Pager's layer: "tests/run upstream" lets
+both fly the same games and compares.
+
+src/sdl is upstream's layer for SDL, which is not built here; src/touch_area.c, for
+touch screens, is not either. These were left out: what builds the game for other
+machines (autotools, pkg, the icons and desktop files) and upstream's own tests.

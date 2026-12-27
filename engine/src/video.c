@@ -249,6 +249,9 @@ void Vid_Box(int x, int y, int w, int h, int c)
 // clear screen
 void Vid_ClearBuf(void)
 {
+#ifdef PAGER
+	pager_clear();
+#endif
 	memset(vid_vram, 0, VRAMSIZE);
 }
 

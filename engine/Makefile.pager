@@ -1,0 +1,63 @@
+# Makefile.pager - SDL Sopwith for the Hak5 WiFi Pineapple Pager
+#
+#   make -f Makefile.pager CROSS=mipsel-openwrt-linux-musl-      build/pager/sopwith
+#   make -f Makefile.pager CROSS=... HEADLESS=1                  build/headless/sopwith
+#   make -f Makefile.pager HOST=1                                build/host/sopwith
+#   make -f Makefile.pager HOST=1 SANITIZE=address,undefined     build/asan/sopwith
+#   make -f Makefile.pager HOST=1 PLAIN=1                        build/plain/sopwith
+#
+# HEADLESS is the game without the hardware, which the tests run in an
+# emulator, with a pilot that flies with the buttons (pager/pager_pilot.c).
+# HOST is that built for the machine this runs on. PLAIN is the game as
+# upstream wrote it, with none of the lines that were added for the Pager: the
+# tests let it fly what was flown on the port, and compare.
+
+ifdef HOST
+  HEADLESS := 1
+  CC := gcc
+  ARCH :=
+  NAME := $(if $(PLAIN),plain,$(if $(SANITIZE),asan,host))
+  OPT := -O1 -g $(if $(SANITIZE),-fsanitize=$(SANITIZE) -fno-sanitize-recover=undefined -fno-omit-frame-pointer)
+else
+  CC := $(CROSS)gcc
+  ARCH := -march=24kec -mtune=24kec -mbranch-likely
+  NAME := $(if $(HEADLESS),headless,pager)
+  OPT := -O2 -fomit-frame-pointer -flto=auto
+endif
+B := build/$(NAME)
+
+CFLAGS := $(OPT) $(ARCH) -std=gnu99 -fno-strict-aliasing -fwrapv \
+  -ffunction-sections -fdata-sections $(EXTRA)
+WARN := -Wall -Wextra -Wno-unused-parameter -Wno-sign-compare -Wno-missing-field-initializers
+# (the game's own files: as upstream builds them)
+WARN_GAME := -Wall -Wdeclaration-after-statement -Wredundant-decls
+CPPFLAGS := $(if $(PLAIN),,-DPAGER) -DNO_FULLSCREEN -D_GNU_SOURCE -Ipager -Isrc
+LDFLAGS := $(if $(HOST),,-static) -Wl,--gc-sections
+LIBS := -lm -lpthread
+
+# The game, but for its layer for SDL (src/sdl) and for touch screens.
+GAME := $(filter-out src/touch_area.c,$(sort $(wildcard src/*.c)))
+OURS := $(addprefix pager/,pager_main.c pager_video.c pager_input.c pager_sound.c pager_menu.c \
+  pager_feel.c $(if $(HEADLESS),pager_headless.c pager_pilot.c,pager_device.c))
+OBJS := $(GAME:%.c=$(B)/%.o) $(OURS:%.c=$(B)/%.o)
+
+$(B)/sopwith: $(OBJS)
+	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $^ $(LIBS)
+
+# (upstream's tune player looks a rest up in its table of seven notes, and makes
+# nothing of what it finds there)
+$(B)/src/swsound.o: CFLAGS += $(if $(SANITIZE),-fno-sanitize=object-size)
+
+$(B)/src/%.o: src/%.c Makefile.pager
+	@mkdir -p $(@D)
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(WARN_GAME) -MMD -c -o $@ $<
+
+$(B)/pager/%.o: pager/%.c Makefile.pager
+	@mkdir -p $(@D)
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(WARN) -MMD -c -o $@ $<
+
+clean:
+	rm -rf build
+
+.PHONY: clean
+-include $(OBJS:.o=.d)

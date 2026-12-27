@@ -1,0 +1,17 @@
+What is in this repository, and under which terms:
+
+  engine/COPYING.md              The GNU General Public License, version 2. The
+                                 game (engine/src, engine/maps, engine/doc) and
+                                 all that was written for the Pager, with the
+                                 payload, the tests and the tools, are under it:
+                                 version 2, or at your option any later version.
+
+  engine/src/font.h              The game's letters, from SDL_gfx: the GNU Lesser
+                                 General Public License, version 2.1 or later.
+
+  engine/src/yocton.c, yocton.h  The ISC licence, which is in the files.
+
+  engine/pager/MUSL.TXT          The MIT licence of musl, the C library that is
+                                 in the built program.
+
+  NOTICE.txt                     Everybody whose work is in this, and the terms.
