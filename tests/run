@@ -1,0 +1,461 @@
+#!/bin/bash
+# run - the tests: the whole game, without a Pager, in about two minutes
+#
+#   tests/run            all of them
+#   tests/run NAME..     only those: engine upstream mips pilot buttons menus keys
+#                        scores keyboard maps net monkeys feel sound payload
+#                        package device scripts docs
+#   tests/run --here ..  with this machine's own gcc, make, python3, shellcheck
+#                        and qemu-mipsel, not in the container of tests/setup
+#
+# engine   without the lines for the Pager, the game's files are upstream's
+# upstream the game with none of those lines in it flies the same games, turn for
+#          turn, and draws the same pictures where the port's are 320 wide
+# mips     the program for the Pager (in an emulator) flies the same game as the
+#          one for this machine, picture for picture
+# pilot    a pilot that has the buttons and nothing else wins levels, and flies
+#          home by the Pager's menu when it runs out of fuel or bombs
+# buttons  each button does what it should in a flight; so does the Pager's menu
+# menus    the Pager's settings, the game's options, and leaving
+# keys     the game's own menu puts what a button does on another
+# scores   a name for the high scores is written with the D-pad
+# keyboard a USB keyboard's keys are upstream's
+# maps     upstream's other maps are flown the same by both
+# net      the port and upstream's game fly a game over the network, in step; the
+#          Pager's menu over such a flight; what happens when one leaves, when
+#          nobody listens, and when nobody comes
+# monkeys  random buttons, the memory checks watching
+# feel     the lights and the motor, and that off is off
+# sound    there is sound, it does not clip, and off is off
+# payload  payload.sh gives the Pager back what it took, however the game ends
+# package  tools/package: the program, the maps and the licences are in the zip
+# device   that very program, in the emulator, with files for its panel, buttons
+#          and lights: it draws, it listens, and gives back what it took
+# scripts  shellcheck has nothing to say
+# docs     what the READMEs link to is there
+#
+# Most of them also say whether their game went as it always did, picture for
+# picture (tests/golden).
+#
+# It needs what tests/setup gets: the compiler for the Pager, or another OpenWrt
+# SDK in PAGER_SDK, and a container. In there the tests have no network but
+# their own.
+#
+# Exit status: 0 all is well; 1 something is not; 2 the tests could not run,
+# which is not a pass.
+#
+# NEW_GOLDEN=1 tests/run    what the games look like now is right from now on
+#
+# Copyright (C) 2026 Luke Macken. GNU General Public License, version 2 or later.
+R=$(cd "$(dirname "$0")/.." && pwd)
+W=$R/build/tests
+SDK=${PAGER_SDK:-$R/build/openwrt-sdk}
+ALL="engine upstream mips pilot buttons menus keys scores keyboard maps net monkeys feel sound payload package device scripts docs"
+
+if [ "$1" = --here ]; then shift
+elif [ -z "$SOPWITH_TESTS_BOX" ]; then
+    BOX=$(command -v podman || command -v docker) || { echo "tests: it needs podman or docker (or --here)" >&2; exit 2; }
+    IMAGE=sopwith-test:$(sha256sum "$R/tests/emu/Containerfile" | cut -c1-12)
+    "$BOX" image inspect "$IMAGE" >/dev/null 2>&1 || { echo "tests: no container for them yet (tests/setup)" >&2; exit 2; }
+    AS=()   # (podman's root is whoever started it)
+    [[ $BOX == *podman ]] || AS=(--user "$(id -u):$(id -g)")
+    [ -z "$PAGER_SDK" ] || { p=$(realpath "$PAGER_SDK"); AS+=(-e "PAGER_SDK=$p" -v "$p:$p:ro"); }
+    # (which source it is: for the zip, and there is no git in there)
+    AT=$(git -C "$R" rev-parse HEAD 2>/dev/null) || AT=unknown
+    [ -z "$(git -C "$R" status --porcelain 2>/dev/null)" ] || AT="$AT, and changes that are not in it"
+    exec "$BOX" run --rm --init --network none --ulimit core=0 --security-opt label=disable "${AS[@]}" \
+        -e SOPWITH_TESTS_BOX=1 -e "AT=$AT" -e NEW_GOLDEN -e JOBS -e CI -v "$R:$R" -w "$R" "$IMAGE" "$R/tests/run" "$@"
+fi
+CROSS=$(echo "$SDK"/staging_dir/toolchain-mipsel_24kc_*/bin)/mipsel-openwrt-linux-musl-
+QEMU=${QEMU_MIPSEL:-$(command -v qemu-mipsel)}
+: "${JOBS:=$(nproc)}"; [ "$JOBS" -le 10 ] || JOBS=10
+[ -x "${CROSS}gcc" ] || { echo "tests: no compiler for the Pager in $SDK (tests/setup)" >&2; exit 2; }
+[ -n "$QEMU" ] || { echo "tests: no qemu-mipsel" >&2; exit 2; }
+WANT=${*:-$ALL}
+for i in $WANT; do [[ " $ALL " == *" $i "* ]] || { echo "tests: no such test: $i" >&2; exit 2; }; done
+want() { local i; for i; do [[ " $WANT " == *" $i "* ]] && return; done; return 1; }
+mkdir -p "$W"; rm -f "${W:?}"/*.result "${W:?}"/*.golden "${W:?}"/package.failed "${W:?}/done"
+
+build() {       # NAME ARGS..
+    local n=$1; shift
+    make -s -j"$JOBS" -C "$R/engine" -f Makefile.pager "$@" > "$W/build-$n.log" 2>&1 ||
+        { echo "tests: it does not build: $W/build-$n.log" >&2; tail -n 20 "$W/build-$n.log" >&2; exit 2; }
+}
+export STAGING_DIR="$SDK/staging_dir"
+BUILDS=()
+if want upstream mips maps feel sound; then build host HOST=1 & BUILDS+=($!); fi
+if want pilot buttons menus keys scores keyboard net monkeys; then build asan HOST=1 SANITIZE=address,undefined & BUILDS+=($!); fi
+if want upstream maps net; then build plain HOST=1 PLAIN=1 & BUILDS+=($!); fi
+if want mips; then build headless HEADLESS=1 CROSS="$CROSS" & BUILDS+=($!); fi
+if want package device; then
+    PACKAGE_TO="$W/package" PAGER_SDK="$SDK" "$R/tools/package" > "$W/build-package.log" 2>&1 || touch "$W/package.failed" &
+    BUILDS+=($!)
+fi
+for j in "${BUILDS[@]}"; do wait "$j" || exit 2; done
+
+# How a game is started, and how a plane gets off the ground and flies level.
+NOVICE="-10 green -3 green"
+EXPERT="-10 green -3 down green"
+COMPUTER="-10 down green"
+ALOFT="+right:40 -8 down:2 -16 up:2 -6"
+
+# room DIR [SETTING..] - an empty folder for a game, with those lines in its pager.cfg
+room() { local d=$W/$1; shift; rm -rf "${d:?}"; mkdir -p "$d"; [ $# = 0 ] || printf '%s\n' "$@" > "$d/pager.cfg"; }
+# game DIR PROGRAM ARGS.. - run it there: what it prints is in out, what it complains of in err
+game() {
+    local d=$W/$1 p=$R/engine/build/$2/sopwith; shift 2
+    ( cd "$d" && ASAN_OPTIONS=detect_leaks=0 UBSAN_OPTIONS=print_stacktrace=1 timeout "${LIMIT:-120}" ${EMU:-} "$p" \
+        --home "$d" "$@" >> out 2>> err; echo "exit $?" >> out )
+}
+# check NAME WHAT COMMAND.. - and note how it went
+check() {
+    local n=$1 w=$2 why; shift 2
+    if why=$("$@" 2>&1 > /dev/null); then echo "ok    $n: $w"
+    else echo "FAIL  $n: $w${why:+ (${why:0:300})}"; fi >> "$W/$n.result"
+}
+# every run in that folder ended well, and nothing had to be said about the memory
+clean() { ! grep -aE "AddressSanitizer|runtime error|Assertion" "$1/err" >&2 && ! grep -a "^exit" "$1/out" | grep -v "exit 0" >&2 && grep -q "^exit 0" "$1/out"; }
+has() { grep -aqE -- "$1" "$2" || { echo "not there: $1" >&2; false; }; }      # WHAT FILE
+none() { local found; found=$(grep -aE -- "$1" "$2" | head -n 3); [ -z "$found" ] || { echo "$found" >&2; false; }; }     # WHAT FILE
+# at DIR NAME - the state of the game where its script said =NAME
+at() { sed -n "s/^$2 [0-9]* [0-9a-f]* //p" "$W/$1/out" | tail -n 1; }
+# is DIR NAME FIELD -eq.. NUMBER - a number of that state; shows DIR NAME MODE - flight, menu or text
+is() {
+    local v; v=$(sed -n "s/.* $3=\(-\{0,1\}[0-9]*\).*/\1/p" <<< " $(at "$1" "$2")")
+    [ -n "$v" ] && [ "$v" "$4" "$5" ] || { echo "$3 is '$v' at $2" >&2; false; }
+}
+shows() { [[ "$(at "$1" "$2") " == "$3 "* ]] || { echo "at $2: $(at "$1" "$2" | cut -c1-40)" >&2; false; }; }
+# golden DIR - its pictures are what they always were
+golden() {
+    local d; d=$(grep -aE "^([a-z0-9]+ )?[0-9]+ [0-9a-f]{8} " "$W/$1/out" | sha256sum | cut -c1-16)
+    echo "$1 $d" > "$W/$1.golden"
+    [ -n "$NEW_GOLDEN" ] || grep -qx "$1 $d" "$R/tests/golden" || { echo "now $d" >&2; false; }
+}
+
+engine() { check engine "without the lines for the Pager, the files are upstream's" python3 "$R/tests/check.py" engine "$R"; }
+
+# The same game in the port and in the game as upstream wrote it: a pilot's, by the buttons.
+upstream() {    # NAME WIDE WON STEPS
+    local n=upstream-$1 i
+    for i in $n $n-plain; do room $i "wide $2"; done
+    game $n host --seed 7 --frames 4000 --hash 25 --pilot 1 --type "$4"
+    game $n-plain plain --seed 7 --frames 4000 --hash 25 --pilot 1 --type "$4"
+    if [ "$2" = 0 ]; then check $n "upstream's game is the same, turn for turn, and so are a flight's pictures" python3 "$R/tests/check.py" same "$W/$n/out" "$W/$n-plain/out" pictures
+    else check $n "upstream's game is the same, turn for turn" python3 "$R/tests/check.py" same "$W/$n/out" "$W/$n-plain/out"; fi
+    check $n "it is played to its end" has "^pilot: $3" "$W/$n/out"
+    check $n "it goes as it always did" golden $n
+}
+mips() {
+    local a=(--seed 7 --frames 2000 --hash 25 --vibrate --lights --pilot 1 --type "$NOVICE")
+    room mips; room mips-host
+    EMU="$QEMU -cpu 24KEc" game mips headless "${a[@]}"
+    game mips-host host "${a[@]}"
+    check mips "the program for the Pager flies the same game, picture for picture" cmp "$W/mips/out" "$W/mips-host/out"
+    check mips "and wins it" has "^pilot: level 1 won" "$W/mips/out"
+    check mips "it goes as it always did" golden mips
+}
+pilot() {       # NAME LEVELS FRAMES STEPS
+    local n=pilot-$1 d=$W/pilot-$1
+    room $n
+    game $n asan --seed 7 --frames $3 --hash 500 --vibrate --pilot $2 --type "$4"
+    check $n "with the buttons alone, $2 of the levels are won" has "^pilot: level $2 won" "$d/out"
+    [ $1 != novice ] || check $n "without a crash" bash -c "! sed '/^pilot: level $2 won/,\$d' '$d/out' | grep '^vibrate 300' >&2"
+    check $n "the Pager's menu flies it home, where it lands" bash -c "grep -q '^pilot: home by the menu' '$d/out' && grep -q '^pilot: landed' '$d/out'"
+    check $n "no memory errors" clean "$d"
+}
+buttons() {
+    local n=buttons d=$W/buttons
+    room $n
+    game $n asan --seed 7 --frames 600 --lights --type "$EXPERT -10 =start +right:40 -8 =roll down:2 -16 =climb up:2 -6 =level green:3 =fired red =bombed -4 power:1 -3 =flipped power:1 -3 =back left:8 -8 =slow right:8 power:8 -4 .menu =menu -10 =still red -6 =flying power:8 -4 green -8 =home power:8 -4 down green -6 =restarted $ALOFT power:8 -4 down down green -8 =ended"
+    check $n "the plane waits at home" bash -c "is $n start speed -eq 0 && is $n start home -eq 1"
+    check $n "RIGHT: it rolls" bash -c "is $n roll speed -gt 3 && is $n roll home -eq 0"
+    check $n "DOWN: the nose comes up" bash -c "is $n climb angle -eq 2 && is $n climb y -gt 120"
+    check $n "UP: and down again" is $n level angle -eq 0
+    check $n "GREEN: the gun" is $n fired rounds -lt 200
+    check $n "RED: a bomb" is $n bombed bombs -eq 4
+    check $n "POWER, tapped: the plane is on its back" is $n flipped flip -eq 1
+    check $n "... and right side up again" is $n back flip -eq 0
+    check $n "LEFT: slower" bash -c "is $n slow speed -lt \$(sed -n 's/.* speed=\([0-9]*\).*/\1/p' <<< \"\$(at $n level)\")"
+    check $n "POWER, held: the Pager's menu" shows $n menu menu
+    check $n "the game stands still under it" bash -c "is $n still move -eq \$(sed -n 's/.* move=\([0-9]*\).*/\1/p' <<< \"\$(at $n menu)\")"
+    check $n "RED: back in the flight" bash -c "shows $n flying flight && is $n flying move -gt \$(sed -n 's/.* move=\([0-9]*\).*/\1/p' <<< \"\$(at $n menu)\")"
+    check $n "fly home: the plane flies itself, and the D-pad is blue" has "^lights pad=001 " "$d/out"
+    check $n "restart: the game from its beginning" bash -c "is $n restarted move -lt 20 && is $n restarted x -eq 1270 && is $n restarted home -eq 1"
+    check $n "end the game: the title" shows $n ended "menu play=0"
+    check $n "no memory errors" clean "$d"
+    check $n "it goes as it always did" golden $n
+}
+menus() {
+    local n=menus d=$W/menus
+    room $n
+    game $n asan --seed 7 --frames 500 --lights --type "-10 power:12 -4 .pager =pager green down green down green down green -2 .changed =changed red -4 =title down down down green -4 .options =options green -2 =palette red -4 up up up green -3 green -12 .classic =classic power:8 -4 down down down down down down down .quit =quit green -5 =never"
+    check $n "POWER, held, at the title: the Pager's settings" shows $n pager menu
+    check $n "they are kept, each as it was chosen" bash -c "[ \"\$(grep -v '^#' '$d/pager.cfg' | xargs)\" = 'volume 3 vibrate 0 lights 0 wide 0' ]"
+    check $n "without the lights, the lamps go out at once" has "^lights pad=000 green=0 red=0 " "$d/out"
+    check $n "the game's options are kept in the game's own file" has "^conf_video_palette +1\$" "$d/sopwith.cfg"
+    check $n "without the wide view a flight is 320 wide, in the middle" python3 "$R/tests/check.py" narrow "$d/classic.ppm"
+    check $n "quit to the Pager: the program ends" bash -c "[ -z \"\$(at $n never)\" ] && [ -n \"\$(at $n quit)\" ]"
+    check $n "no memory errors" clean "$d"
+    check $n "it goes as it always did" golden $n
+}
+keys() {
+    local n=keys d=$W/keys
+    room $n
+    game $n asan --seed 7 --frames 500 --type "-10 down down down green -4 down down down down down down down down green -4 .keys down down green -3 .ask up -3 down green -3 down -3 .swapped =swapped red -3 red -4 up up up green -3 down green -10 +right:40 -8 up:2 -16 =climb down:2 -6 =level"
+    check $n "pulling up and pulling down change places" bash -c "grep -q '^key_pullup  *103\$' '$d/sopwith.cfg' && grep -q '^key_pulldown  *108\$' '$d/sopwith.cfg'"
+    check $n "UP: the nose comes up" bash -c "is $n climb angle -eq 2 && is $n climb y -gt 120"
+    check $n "DOWN: and down again" is $n level angle -eq 0
+    check $n "no memory errors" clean "$d"
+    check $n "it goes as it always did" golden $n
+}
+scores() {
+    local n=scores d=$W/scores i
+    room $n
+    for i in 1 2 3 4 5 6 7 8 9; do echo "TS$i -${i}00 0 0"; done > "$d/hiscores.txt"; echo "TS0 -1000 0 0" >> "$d/hiscores.txt"
+    game $n asan --seed 7 --frames 300 --type "$COMPUTER -20 power:8 -6 down down green -6 .ask =ask up up right up up up -2 .name =name green -10 =title"
+    check $n "a game against the computer, ended: a name is asked for" shows $n ask text
+    check $n "written with the D-pad, it leads the table" bash -c "[ \"\$(sed -n 2p '$d/hiscores.txt' | xargs)\" = 'BD 0 0 0' ]"
+    check $n "then the title" shows $n title "menu play=0"
+    check $n "no memory errors" clean "$d"
+    check $n "it goes as it always did" golden $n
+}
+keyboard() {    # S, E; X , / Space B . . Ctrl-Q; Ctrl-C
+    local n=keyboard d=$W/keyboard
+    room $n
+    game $n asan --seed 7 --frames 300 --keys "10:31,14:18,30:45:40,40:51:2,58:53:2,66:57:3,72:48:2,78:52:1,84:52:1,90:29:6,92:16:2,110:29:6,112:46:2" --type "-25 =start -39 =level -8 =fired -6 =bombed -4 =flipped -6 =back -16 =title -30 =never"
+    check $n "S and E: an expert's game" shows $n start "flight play=1"
+    check $n "X, comma and slash: up, and level" bash -c "is $n level y -gt 120 && is $n level angle -eq 0 && is $n level speed -gt 3"
+    check $n "Space: the gun" is $n fired rounds -lt 200
+    check $n "B: a bomb" is $n bombed bombs -eq 4
+    check $n "the full stop: on its back, and right side up" bash -c "is $n flipped flip -eq 1 && is $n back flip -eq 0"
+    check $n "Ctrl-Q: the title" shows $n title "menu play=0"
+    check $n "Ctrl-C there: the program ends" bash -c "[ -z \"\$(at $n never)\" ]"
+    check $n "no memory errors" clean "$d"
+}
+maps() {        # NAME
+    local n=maps-$1 i a=(--seed 3 --frames 1500 --hash 20 --monkey 5 --after 30 --type "$NOVICE" -m "$R/engine/maps/$1.sop")
+    for i in $n $n-plain; do room $i; done
+    game $n host "${a[@]}"
+    game $n-plain plain "${a[@]}"
+    check $n "upstream's game is the same, turn for turn" python3 "$R/tests/check.py" same "$W/$n/out" "$W/$n-plain/out"
+    check $n "the game has nothing to say about the map" test ! -s "$W/$n/err"
+    [ $1 != empty ] || check $n "and there is nothing on it but the plane" has " flight .* objects=1 " "$W/$n/out"
+}
+# Two programs and one game: PORT SECONDS LISTENER'S-ARGS -- CONNECTOR'S-ARGS, for
+# the folders net-NAME-a and -b. They keep the machine's time, as they have to.
+# (OTHER: which build the one that connects is.)
+pair() {
+    local n=$1 port=$2 t=$3 a=() b=() p=$R/engine/build/asan/sopwith q=$R/engine/build/${OTHER:-asan}/sopwith; shift 3
+    while [ "$1" != -- ]; do a+=("$1"); shift; done; shift; b=("$@")
+    room $n-a; room $n-b "host 127.0.0.1"
+    ( cd "$W/$n-a" && ASAN_OPTIONS=detect_leaks=0 timeout 100 "$p" --home "$W/$n-a" --realtime --seconds $t --hash 1 -p $port "${a[@]}" >> out 2>> err; echo "exit $?" >> out ) &
+    sleep 1.5
+    ( cd "$W/$n-b" && ASAN_OPTIONS=detect_leaks=0 timeout 100 "$q" --home "$W/$n-b" --realtime --seconds $t --hash 1 -p $port "${b[@]}" >> out 2>> err; echo "exit $?" >> out )
+    wait
+}
+LISTEN="-10 down down green -3 green"
+CONNECT="-10 down down green -3 down green -6 green"
+net() {         # WHICH
+    local n=net-$1${2:+-$2} d=$W/net-$1${2:+-$2}
+    case $1 in
+    play)       # two pilots: the port's, and one in the game as upstream wrote it
+        OTHER=plain pair $n 3851 30 --pilot 0 --type "$LISTEN" -- --pilot 0 --type "$CONNECT"
+        check $n "the port and upstream's game fly one game, the same at every turn" python3 "$R/tests/check.py" net "$d-a/out" "$d-b/out" 200
+        check $n "no memory errors" bash -c "none 'AddressSanitizer|runtime error' '$d-a/err' && none 'AddressSanitizer|runtime error' '$d-b/err'" ;;
+    leave)      # one ends the game by the Pager's menu
+        pair $n 3852 22 --restart --type "$LISTEN -60 power:8 -6 =menu down green" --then "-10 =title" -- --restart --every 5 --type "$CONNECT" --then "-10 =title"
+        check $n "the same game at every turn, as long as it lasts" python3 "$R/tests/check.py" net "$d-a/out" "$d-b/out" 30
+        check $n "end the game: the one who leaves is at the title" bash -c "shows $n-a menu 'over play=3' && shows $n-a title 'menu play=0'"
+        check $n "the other is told, and is at the title then" bash -c "has '^sopwith: commin' '$d-b/err' && shows $n-b title 'menu play=0'" ;;
+    menu)       # the Pager's menu, for seven seconds at one end; for a setting, and for flying home, at the other
+        pair $n 3855 24 --type "$LISTEN -60 =start power:8 -3 =over -70 =open red -3 =closed" -- \
+            --type "$CONNECT -60 power:8 -3 =over down down green -3 red -3 =closed power:8 -3 green -4 =home"
+        check $n "the menu lies over the flight" bash -c "shows $n-a over 'over play=3' && shows $n-b over 'over play=3'"
+        check $n "and the flight goes on under it" bash -c "is $n-a open move -ge \$(( \$(at $n-a start | sed 's/.* move=\([0-9]*\).*/\1/') + 60 ))"
+        check $n "for both, in step" python3 "$R/tests/check.py" net "$d-a/out" "$d-b/out" 100
+        check $n "a setting is changed in it, and RED closes it" bash -c "has '^volume 3' '$d-b/pager.cfg' && shows $n-b closed 'flight play=3' && is $n-b closed homing -eq 0 && shows $n-a closed 'flight play=3'"
+        check $n "fly home is taken from it" bash -c "shows $n-b home 'flight play=3' && is $n-b home homing -eq 1"
+        check $n "no memory errors" bash -c "none 'AddressSanitizer|runtime error' '$d-a/err' && none 'AddressSanitizer|runtime error' '$d-b/err'" ;;
+    wild)       # a monkey at one end's buttons, a pilot at the other
+        pair $n $((3860 + $2)) 30 --restart --monkey $2 --after 80 --type "$LISTEN" -- --restart --pilot 0 --type "$CONNECT"
+        check $n "the same game at every turn, as long as it lasts" python3 "$R/tests/check.py" net "$d-a/out" "$d-b/out" 10
+        check $n "no memory errors" bash -c "clean '$d-a' && clean '$d-b'" ;;
+    alone)      # nobody comes: RED, or POWER held, gives up
+        room $n
+        game $n asan --seed 7 --restart --frames 200 -p 3853 --type "$LISTEN -10 =waits red -10 =never" --then "-10 =title $LISTEN -10 =again power:12 -10 =never"
+        check $n "it waits for the other player" shows $n waits "flight play=3"
+        check $n "RED gives up, and POWER held: the title, both times" bash -c "[ \$(grep -c '^again at' '$d/out') -ge 2 ] && [ \$(grep -c '^title .* menu play=0' '$d/out') -ge 2 ] && [ -z \"\$(at $n never)\" ]"
+        check $n "it can listen again at once" bash -c "[ \$(grep -c 'listening for connection' '$d/err') -ge 3 ] && none 'bind|in use' '$d/err'"
+        check $n "no memory errors" none 'AddressSanitizer|runtime error' "$d/err" ;;
+    nobody)     # nobody listens there
+        room $n "host 127.0.0.1"
+        game $n asan --seed 7 --restart --frames 300 -p 3854 --type "$CONNECT -12 .error =error green" --then "-12 =title green -3 green -30 =flying"
+        check $n "the game says why it cannot begin" has "^sopwith: commconnect: cant connect" "$d/err"
+        check $n "a button, and it is at the title" shows $n title "menu play=0"
+        check $n "where a new game begins" shows $n flying "flight play=4"
+        check $n "no memory errors" clean "$d"
+        check $n "it goes as it always did" golden $n ;;
+    esac
+}
+monkey() {      # SEED
+    local n=monkey-$1 how=("" "$NOVICE" "$EXPERT" "$COMPUTER")
+    room $n
+    game $n asan --seed $1 --frames 12000 --hash 1000 --restart -p $((3900 + $1)) --monkey $1 --after 20 --type "${how[$1 % 4]}"
+    check $n "no memory errors" clean "$W/$n"
+}
+feel() {
+    local n=feel d=$W/feel
+    room $n; room $n-off "vibrate 0" "lights 0"; room $n-stall
+    game $n host --seed 7 --frames 2100 --vibrate --lights --pilot 1 --type "$EXPERT"
+    game $n-off host --seed 7 --frames 2100 --vibrate --lights --pilot 1 --type "$EXPERT"
+    game $n-stall host --seed 7 --frames 120 --lights --type "$EXPERT -10 +right:40 -8 down:4 -40"
+    check $n "the motor runs when the plane is hit, and longer when it crashes" bash -c "has '^vibrate 120 ' '$d/out' && has '^vibrate 300 ' '$d/out'"
+    check $n "the D-pad is green at home, blue on the way there, red when the plane is down" bash -c "has '^lights pad=010 ' '$d/out' && has '^lights pad=001 ' '$d/out' && has '^lights pad=100 ' '$d/out'"
+    check $n "amber in a stall" has "^lights pad=110 " "$d-stall/out"
+    check $n "RED's lamp goes out with the last bomb" has "^lights pad=... green=1 red=0 " "$d/out"
+    check $n "off is off" bash -c "none '^vibrate' '$d-off/out' && none '^lights pad=(...) green=. red=1|^lights pad=..[1-9]|^lights pad=.[1-9]|^lights pad=[1-9]|green=1' '$d-off/out'"
+    check $n "and the game is the same without them" bash -c "[ \"\$(grep '^pilot' '$d/out')\" = \"\$(grep '^pilot' '$d-off/out')\" ]"
+}
+sound() {
+    local n=sound d=$W/sound v peak rms limited
+    room $n; room $n-off "volume 0"
+    game $n host --seed 7 --frames 260 --sndout "$d/title.wav"
+    game $n host --seed 7 --frames 300 --sndout "$d/flight.wav" --type "$EXPERT -10 +right:40 -8 down:2 -16 up:2 green:20 red"
+    for v in 1 3; do room $n-$v "volume $v"; game $n-$v host --seed 7 --frames 260 --sndout "$d-$v/title.wav"; done
+    game $n-off host --seed 7 --frames 260 --sndout "$d-off/title.wav"
+    read -r peak rms limited <<< "$(python3 "$R/tests/check.py" wav "$d/title.wav")"
+    check $n "the title has its tune: peak $peak, rms $rms" test "${peak:-0}" -gt 3000 -a "${rms:-0}" -gt 300
+    check $n "which does not clip" test "${peak:-32767}" -lt 32000 -a "${limited:-999}" -lt 5
+    check $n "and begins on the note that upstream plays" bash -c "t=\$(python3 '$R/tests/check.py' tone '$d/title.wav' 0.05 0.25); [ \"\$t\" -ge 430 ] && [ \"\$t\" -le 450 ] || { echo \"\$t Hz\" >&2; false; }"
+    read -r peak rms limited <<< "$(python3 "$R/tests/check.py" wav "$d/flight.wav")"
+    check $n "a flight has its engine and its gun: peak $peak, rms $rms" test "${peak:-0}" -gt 3000 -a "${rms:-0}" -gt 200 -a "${limited:-999}" -lt 5
+    check $n "three volumes, each louder than the last" bash -c "
+        a=\$(python3 '$R/tests/check.py' wav '$d-1/title.wav' | cut -d' ' -f2); b=\$(python3 '$R/tests/check.py' wav '$d/title.wav' | cut -d' ' -f2)
+        c=\$(python3 '$R/tests/check.py' wav '$d-3/title.wav' | cut -d' ' -f2); [ \$a -gt 50 ] && [ \$b -gt \$((a * 2)) ] && [ \$c -gt \$((b * 3 / 2)) ] || { echo \"\$a \$b \$c\" >&2; false; }"
+    check $n "off is silent" test "$(python3 "$R/tests/check.py" wav "$d-off/title.wav")" = "0 0 0"
+    check $n "it runs" bash -c "clean '$d' && clean '$d-off'"
+}
+
+# payload HOW - payload.sh with stand-ins for the Pager's commands and services, and
+# for the game. Each writes down that it was called.
+payload() {
+    local n=payload-$1 d=$W/payload-$1 i pid env=() service="LOG WAIT_FOR_INPUT START_SPINNER bluetoothd:stop nginx:stop pineapplepager:stop pineapd:stop game"
+    local first="" back="bluetoothd:start nginx:start pineapplepager:start pineapd:start"
+    rm -rf "${d:?}"; mkdir -p "$d"/{bin,init,home,lights/up-led-red,lights/a-button-led}
+    cp "$R/payloads/user/games/sopwith/payload.sh" "$d/home/"
+    for i in LOG WAIT_FOR_INPUT START_SPINNER STOP_SPINNER ERROR_DIALOG UI_TAKEOVER UI_RELEASE PINEAPPLE_PINEAPD_STOP PINEAPPLE_PINEAPD_RESPAWN; do
+        # (in one go: services are started at the same time, and write there as well)
+        printf '#!/bin/sh\nline=$(printf "%%s " %s "$@" | tr "\\n" " ")\necho "$line" >> "%s"\n' $i "$d/calls" > "$d/bin/$i"
+    done
+    [ $1 != refused ] || echo 'exit 1' >> "$d/bin/UI_TAKEOVER"
+    # (php8-fpm is not running before the game, so it may not be after it)
+    for i in bluetoothd nginx php8-fpm pineapplepager pineapd; do
+        printf '#!/bin/sh\n[ "$1" = running ] && exit %s\necho "%s:$1" >> "%s"\n' $([ $i = php8-fpm ] && echo 1 || echo 0) $i "$d/calls" > "$d/init/$i"
+    done
+    # (the game: it puts out the lamps and leaves the motor running; and the screen is dimmed meanwhile)
+    { printf '#!/bin/bash\necho "game $*" >> "%s"\necho 0 | tee "%s" > "%s"\necho 1 > "%s"\n' "$d/calls" "$d/lights/up-led-red/brightness" "$d/lights/a-button-led/brightness" "$d/motor"
+      printf 'cat "%s" > "%s"\necho 1 > "%s"\n' "$d/backlight" "$d/lit" "$d/backlight"
+      [[ $1 != stopped && $1 != twice ]] || printf 'trap "echo ended >> \\"%s\\"; exit 143" TERM\nfor i in $(seq 100); do sleep .1; done\n' "$d/calls"
+      printf 'echo "last words"\nexit %s\n' $([ $1 = crash ] && echo 3 || echo 0); } > "$d/home/sopwith"
+    echo 5 > "$d/lights/up-led-red/brightness"; echo 1 > "$d/lights/a-button-led/brightness"; echo 3 > "$d/backlight"
+    chmod +x "$d"/bin/* "$d"/init/* "$d/home/sopwith"
+    case $1 in
+    ui)        env=(TAKEOVER=ui); first="LOG WAIT_FOR_INPUT bluetoothd:stop UI_TAKEOVER PINEAPPLE_PINEAPD_STOP game PINEAPPLE_PINEAPD_RESPAWN UI_RELEASE"; back="bluetoothd:start" ;;
+    refused)   env=(TAKEOVER=ui); first="LOG WAIT_FOR_INPUT bluetoothd:stop UI_TAKEOVER php8-fpm:stop nginx:stop pineapplepager:stop pineapd:stop game" ;;
+    noprogram) rm "$d/home/sopwith"; first="LOG ERROR_DIALOG"; back= ;;
+    fps)       touch "$d/home/fpslog"; first=${service/nginx/php8-fpm:stop nginx} ;;
+    mission)   cp "$R/engine/maps/bogey.sop" "$d/home/mission.sop"; first=${service/nginx/php8-fpm:stop nginx} ;;
+    *)         first=${service/nginx/php8-fpm:stop nginx} ;;
+    esac
+    env -u TAKEOVER "${env[@]}" PATH="$d/bin:$PATH" _PAYLOAD_HOME="$d/home" INITD="$d/init" LIGHTS="$d/lights" MOTOR="$d/motor" BACKLIGHT="$d/backlight" TMPDIR="$d" \
+        bash "$d/home/payload.sh" > "$d/log" 2>&1 &
+    pid=$!
+    [[ $1 != stopped && $1 != twice ]] || sleep 2
+    if [ $1 = twice ]; then
+        cp "$d/calls" "$d/before"
+        env PATH="$d/bin:$PATH" _PAYLOAD_HOME="$d/home" INITD="$d/init" LIGHTS="$d/lights" MOTOR="$d/motor" BACKLIGHT="$d/backlight" TMPDIR="$d" bash "$d/home/payload.sh" 2> "$d/second"
+        check $n "a second one says that it runs already" grep -q "already" "$d/second"
+        check $n "and touches nothing" cmp "$d/calls" "$d/before"
+    fi
+    [[ $1 != stopped && $1 != twice ]] || kill -TERM $pid
+    wait $pid; i=$?; sleep .5
+    awk '{ print $1 }' "$d/calls" > "$d/names"
+    check $n "what it does, in this order: $first" bash -c "[ \"\$(head -n $(wc -w <<<"$first") '$d/names' | xargs)\" = '$first' ]"
+    [ $1 = noprogram ] || check $n "the screen is bright for the game" test "$(cat "$d/lit")" = 12
+    [ $1 = noprogram ] || check $n "the lights and the screen are as they were, the motor is off" test "$(cat "$d"/lights/{up-led-red,a-button-led}/brightness "$d/backlight" "$d/motor" | xargs)" = "5 1 3 0"
+    check $n "each service that ran does again, and no other" bash -c "[ \"\$(grep ':start' '$d/calls' | sort | xargs)\" = \"\$(tr ' ' '\n' <<<'$back' | sort | xargs)\" ]"
+    [ $1 = noprogram ] || check $n "the game keeps its settings and scores beside itself" has "^game --home $d/home( |\$)" "$d/calls"
+    case $1 in
+    crash)     check $n "it says what the game said last" has "LOG red Sopwith stopped \(exit 3\): last words" "$d/calls" ;;
+    stopped)   check $n "the game is told to end" has "^ended" "$d/calls"
+               check $n "and nobody is asked for a button after that" test "$(grep -c WAIT_FOR_INPUT "$d/calls")" = 1
+               check $n "and that is no crash" none "LOG red" "$d/calls" ;;
+    noprogram) check $n "it says so" has "ERROR_DIALOG Sopwith: .*not found" "$d/calls"; check $n "it ends with an error" test $i = 1 ;;
+    fps)       check $n "it asks for the speed" has "^game .*--fpslog " "$d/calls" ;;
+    mission)   check $n "a mission beside it is the one that is flown" has "^game .*-m mission.sop" "$d/calls" ;;
+    esac
+}
+package() {
+    check package "tools/package makes it" test ! -e "$W/package.failed"
+    check package "the zip has what it should in it, and nothing else" python3 "$R/tests/check.py" package "$W/package/sopwith-pager.zip" "$R"
+}
+device() {
+    local d=$W/device e i s=$W/device/sys/class
+    [ ! -e "$W/package.failed" ] || { check device "there is a program to try" false; return; }
+    room device; cp "$W/package/package/sopwith/sopwith" "$d/"; mkfifo "$d/buttons"
+    head -c 213120 /dev/zero | tr '\0' '\377' > "$d/panel"     # (whatever the Pager showed last)
+    for i in {up,down,left,right}-led-{red,green,blue} a-button-led b-button-led; do mkdir -p "$s/leds/$i"; echo 7 > "$s/leds/$i/brightness"; done
+    mkdir -p "$s/gpio/vibrator" "$s/power_supply/bq27546-0"
+    echo 0 > "$s/gpio/vibrator/value"; echo 55 > "$s/power_supply/bq27546-0/capacity"
+    # (as payload.sh starts it)
+    ( cd "$d" && exec "$QEMU" -cpu 24KEc "$d/sopwith" --home "$d" --fb "$d/panel" --input "$d/buttons" --pcm /dev/null --sys "$d/sys" --fpslog "$d/fps" < /dev/null > log 2>&1 ) &
+    e=$!
+    for _ in $(seq 60); do sleep .5; [ "$(cat "$d/fps" 2>/dev/null | wc -l)" -ge 3 ] && break; done
+    cp "$d/panel" "$d/title"
+    check device "it draws the title" bash -c "[ \$(python3 '$R/tests/check.py' lit '$d/title') -gt 4000 ]"
+    check device "and nothing beside it but the line about the buttons" bash -c "[ \$(python3 '$R/tests/check.py' lit '$d/title' sides) -lt 2000 ]"
+    check device "the lamps of the two buttons are on" test "$(cat "$s/leds/a-button-led/brightness" "$s/leds/b-button-led/brightness" | xargs)" = "1 1"
+    timeout 30 python3 "$R/tests/check.py" press "$d/buttons" green green - right:2 - +power lost - -
+    check device "buttons lead into a flight" has " flight play=4 .* speed=[1-9]" "$d/fps"
+    check device "button events are lost: POWER is not held any more" bash -c "tail -n 1 '$d/fps' | grep -q ' flight play=4 '"
+    timeout 30 python3 "$R/tests/check.py" press "$d/buttons" power:1
+    sleep 1; cp "$d/panel" "$d/menu"
+    check device "POWER, held: the Pager's menu, with the battery in it" bash -c "tail -n 1 '$d/fps' | grep -q ' menu play=4 ' && ! cmp -s '$d/title' '$d/menu'"
+    check device "it is running" kill -0 $e
+    echo 1 > "$s/gpio/vibrator/value"
+    kill -TERM $e; wait $e; e=$?
+    check device "it stops when it is told to" test $e = 143
+    check device "the lamps are as they were, and the motor is off" test "$(cat "$s"/leds/*/brightness "$s/gpio/vibrator/value" | sort | uniq -c | xargs)" = "1 0 14 7"
+}
+scripts() {
+    check scripts "shellcheck has nothing to say" bash -c "shellcheck -S warning '$R/payloads/user/games/sopwith/payload.sh' '$R/tools/package' '$R/tests/setup' >&2"
+}
+docs() { check docs "what the READMEs link to is there" python3 "$R/tests/check.py" docs "$R"; }
+
+export -f room game check clean has none at is shows golden engine upstream mips pilot buttons menus keys scores keyboard maps pair net monkey feel sound payload package device scripts docs
+export R W QEMU NOVICE EXPERT COMPUTER ALOFT LISTEN CONNECT NEW_GOLDEN
+{
+    want net && printf 'net %s\n' play leave menu "wild 1" "wild 2" "wild 3" alone nobody
+    want pilot && printf 'pilot %s\n' "novice 2 4500 '$NOVICE'" "expert 1 4000 '$EXPERT'"
+    want upstream && printf 'upstream %s\n' "novice 1 'level 1 won' '$NOVICE'" "expert 0 'level 1 won' '$EXPERT'" "computer 1 'lost' '$COMPUTER'"
+    want mips && echo mips
+    want device && echo device
+    want monkeys && printf 'monkey %d\n' $(seq 1 12)
+    want maps && printf 'maps %s\n' bogey doghouse empty new_targets original tank_strike triplane
+    want payload && printf 'payload %s\n' service ui refused crash stopped twice noprogram fps mission
+    for i in engine buttons menus keys scores keyboard feel sound package scripts docs; do want $i && echo $i; done
+} > "$W/jobs"
+# (on GitHub, where nobody sees how far it is, each job says when it has ended, and how long it took)
+xargs -P "$JOBS" -d '\n' -I{} bash -c '{}; echo "{}" >> "$W/done"; [ -z "$CI" ] || echo "  $SECONDS s: {}" >&2' < "$W/jobs"
+# (what did not come to its end is no pass, and neither is what found nothing to look at)
+[ "$(sort "$W/jobs")" = "$(sort "$W/done")" ] || { echo "tests: these did not come to their end:" >&2; diff <(sort "$W/jobs") <(sort "$W/done") | grep '^<' >&2; exit 2; }
+for i in $WANT; do
+    ls "$W/${i%s}"*.result > /dev/null 2>&1 || { echo "tests: nothing came out of: $i" >&2; exit 2; }
+done
+if [ -n "$NEW_GOLDEN" ]; then   # (those that were not played stay as they are)
+    { cat "$W"/*.golden; [ ! -f "$R/tests/golden" ] || grep -vFf <(cut -d' ' -f1 "$W"/*.golden | sed 's/$/ /') "$R/tests/golden"; } | sort > "$W/golden.new"
+    cp "$W/golden.new" "$R/tests/golden"
+fi
+cat "$W"/*.result
+echo "$(cat "$W"/*.result | grep -c '^ok') checks are well, $(cat "$W"/*.result | grep -c '^FAIL') are not"
+! grep -q "^FAIL" "$W"/*.result

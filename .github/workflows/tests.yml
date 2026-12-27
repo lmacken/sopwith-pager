@@ -1,0 +1,91 @@
+# The tests (tests/README.md) on every push to main and every pull request: the
+# game in the program for the Pager, in an emulator of its processor; upstream's
+# game beside the port's; a pilot and monkeys under the sanitizers; a game over
+# the network; the sound, the payload, the package.
+#
+# What a runner fetches, and keeps between runs:
+#   the Pager's compiler    400 MB, out of OpenWrt's container (tests/setup)
+#   the tests' container    (tests/emu/Containerfile)
+#
+# What is kept of a run: the zip for the Pager, and of a failed one what the
+# games printed and the pictures that they wrote.
+name: tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Cache the compiler
+        uses: actions/cache@v6
+        with:
+          path: build/openwrt-sdk
+          key: compiler-${{ hashFiles('tests/setup') }}
+
+      - name: Cache the container
+        uses: actions/cache@v6
+        with:
+          path: build/sopwith-test.tar
+          key: box-${{ hashFiles('tests/emu/Containerfile') }}
+
+      - name: The compiler and the container
+        run: |
+          [ ! -f build/sopwith-test.tar ] || podman load -q -i build/sopwith-test.tar
+          tests/setup
+          [ -f build/sopwith-test.tar ] ||
+            podman save -q -o build/sopwith-test.tar "$(podman images --format '{{.Repository}}:{{.Tag}}' | grep -m1 sopwith-test:)"
+
+      - name: Tests
+        run: |
+          set -o pipefail
+          tests/run 2>&1 | tee build/tests.log
+
+      - name: Summary
+        if: always()
+        run: |
+          [ -f build/tests.log ] || exit 0
+          {
+            echo '```'
+            grep -v '^ok ' build/tests.log | tail -n 100
+            grep '^ok ' build/tests.log
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: The zip for the Pager
+        uses: actions/upload-artifact@v7
+        with:
+          name: sopwith-pager
+          path: build/tests/package/sopwith-pager.zip
+          retention-days: 14
+
+      - name: What the games printed, and the pictures
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: logs
+          path: |
+            build/tests.log
+            build/tests/*.log
+            build/tests/*/out
+            build/tests/*/err
+            build/tests/*/calls
+            build/tests/*/*.ppm
+          retention-days: 14
+          if-no-files-found: ignore
