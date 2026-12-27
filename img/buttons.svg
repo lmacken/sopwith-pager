@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 840" width="1000" height="840" font-family="-apple-system,'Segoe UI','Noto Sans',Helvetica,Arial,sans-serif" role="img" aria-label="What the Pager's buttons do in Sopwith"><title>What the Pager's buttons do in Sopwith</title>
+<rect width="1000" height="840" rx="22" fill="#1b1d21"/>
+<rect x="192" y="24" width="616" height="158" rx="16" fill="#24262b" stroke="#5cb8ff" stroke-width="3"/>
+<text x="212" y="60" font-size="24" fill="#5cb8ff" font-weight="800">POWER</text>
+<text x="788" y="59" font-size="16" fill="#9aa1ac" text-anchor="end">on top of the Pager</text>
+<text x="212" y="98" font-size="18" fill="#f7d417" font-weight="700">tap</text>
+<text x="284" y="98" font-size="18" fill="#f2f4f7">flip the plane over</text>
+<text x="212" y="130" font-size="18" fill="#f7d417" font-weight="700">hold</text>
+<text x="284" y="130" font-size="18" fill="#f2f4f7">menu, and pause: fly home, restart, sound, lights, quit</text>
+<text x="212" y="162" font-size="16" fill="#9aa1ac">half a second is enough</text>
+<g transform="translate(192 214) scale(0.5)">
+<rect x="880" y="-24" width="170" height="50" rx="14" fill="#5cb8ff"/>
+<rect width="1230" height="870" rx="92" fill="#c9a800"/>
+<rect x="9" y="7" width="1212" height="850" rx="86" fill="#f7d417"/>
+<path d="M120 65H1130Q1155 65 1155 90V505Q1155 530 1130 530H700Q675 530 650 540L560 576Q538 585 514 585H120Q95 585 95 560V90Q95 65 120 65Z" fill="#0b0c0e"/>
+
+<rect x="215" y="112" width="800" height="370" fill="#000"/><image x="215" y="112" width="800" height="370" preserveAspectRatio="none" style="image-rendering:pixelated" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAeAAAADeAgMAAACYvTtvAAAADFBMVEX///8A////AP8AAAB2MOOmAAAFMklEQVR42u2cT2gjVRzHv28m3SS1kBS7UKRgVrJQ3FW8eBC6ZHrzthFUxIuLF6/rZVEQM5UVe/DQkx6tF1msSMCDguBOFu/bi1K00FY8FIw4gyXNn5l5HjrTJtnGmZeZvB/bvHfpZDqZT39/3pv3ft/XYRw0TYMCK7ACK7ACK7ACK7ACK7ACK7ACK/DFAO9QgX0icPuBRQPeLxJZnP0uwZdZguILr79CY7H7DZGre1cexwEkSYx/fXbahsw1kwbs6yZRjH/7yiSK8T5RjJdKRK5WUx8FVmAFVmAFVmAFnlpwfQrWTgOtuSDd4t4PALqiE+20XO0tAMB7csGHAPK+Cfi+VPDM92FCtzWp4NZdANBMYD8nFTw7Xw2OzJLc7nTak0RqE6kOIM+o1eIFBPNvh898RmXxZUsOuDt84npdCpg9P1TB9R/K6U7++y++Ot6DOWk/7s0Mndh8eZEG3LTLNFntltSQqcAK/DiBuUUEbjbHXzgmAt+/T2Sxa5/viCpNcnUnb3GmOHrhOFHw6up5Z/O+OWnwwgKmVXf63aIA3wJ6m0QWX80RxHhnGfh8/g3p4OODZQCtWemu1pcB7DL5Mb7ELeApnSi5WEYJ1xMG16dsr49wjToti7uAO/aORS1Zjfqfs0+7El3tf3TtshF+OFyUmFwcp1wsSsxq7YO+MbonszvZmXG5EeAbEd8u9s1vZ9JMrmu/RMSYTagfv2lE/NkJFgP/87u/floieUhwC6hSgI+AXIzHTzhqWinGWHsn6m4WwAO4nWZyRc7Tbdu3AXCOvRSTq2g40VUQ33sNQLPoJonxoLfm4tQEtjoAgB/rG0nAQcTCZ8+d1k501ecoOOzr8WYsMu9rW7Vel1vBhxi+Y6t9DD28i/cWj9EGYsx73LpUa4Q3ivFAfnB2kRcetNviWV3asmsCFkPrc7AeHscTczXhfBpeG5+2DSExd8DVr2Mgu8S4KIf/LmIKW1zhXHAK1j/C5IM7xpxbnOWZBZ6sVU5+7HGhrHaKlaTrtyDIJaEhs3Ez+bKxPMbI1ajZiblhkCEQY6vC02gid0GKXP5Q4FrGAeemhVTa0ZzQ9NZ70kZKO410oeTKpsWFbsSvEWhouEitbcSYLYVgp5binLWM6nbcGBfsFMECQdbS5EI3YpckUi6wbeewTFJuKsflpm2xl3VpCmx6J249Ne3Kns47GaKSoh6PPImysZfhNEVUnccI9GSqt7zDmEFSNtY5X2MG4JBIAw0DBWfUEkGCJsF0l6ZCzzusKFaKSC/gzqOOlaNJFPgjRmcgp3En49KoMIVOkUj+0Q8MIt2psGZQaYuNCpWoWbSJJL6+MEuWcc+cLVs/PnW2bDX1gEwxDwcw6fpxx6DaI/DzChE4KEAQ7IpwClTbMZjaB6LACnwxmurHIs5i0e/nckZelABc4c3Bl9182P9bEwDwLx+5zz6JAuGec9YbFgtG6AVawppphAtvEyWXZ00IvCE7q81Ap47S1o6p+rEboS36b7c0X7sncMf9EgDgiYjLqhExbmPWnL2H8d5paAHC215C8B/YXB+3P3lVNFYwjxP5nDHGAHhzUUl9Al6HX2rdGi+tj/8E//gGN+B8ydi7nHNuANlDOEYM/biltc3x3kFZxu5znoFPcBdPc2AbANaKf7sevvgUOJ6LsPjr3NA+g9gtf+U2ssAKXmI2gBcAoHKQhc7qV1l+Kcpivw3cWd8U6ignu+b0vaDP9G9XKbgAj9xfMdbzobbXc3nsqt5I/VjNQBRYgRVYgWO1/wCKs9du682/DAAAAABJRU5ErkJggg=="/>
+<g stroke="#3a3c42" stroke-width="4" fill="#17181b">
+<rect x="108" y="638" width="194" height="80" rx="40"/><rect x="341" y="638" width="198" height="80" rx="40"/>
+<path d="M738 590V745Q738 765 718 763Q598 748 598 667Q598 587 718 571Q738 570 738 590Z"/>
+<path d="M1013 590V745Q1013 765 1033 763Q1153 748 1153 667Q1153 587 1033 571Q1013 570 1013 590Z"/>
+<path d="M775 572H975Q995 572 995 592V640Q995 663 972 663H778Q755 663 755 640V592Q755 572 775 572Z"/>
+<path d="M778 675H972Q995 675 995 698V746Q995 766 975 766H775Q755 766 755 746V698Q755 675 778 675Z"/></g>
+<circle cx="142" cy="678" r="16" fill="#ff3b30"/><g fill="#8e2530"><circle cx="180" cy="678" r="12"/><circle cx="216" cy="678" r="12"/><circle cx="252" cy="678" r="12"/></g>
+<rect x="370" y="666" width="130" height="24" rx="12" fill="#0f7a45"/><circle cx="496" cy="678" r="14" fill="#35f06a"/>
+<path d="M642 667L688.8 641L688.8 693Z" fill="#dfe6ee"/><path d="M1109 667L1062.2 641L1062.2 693Z" fill="#dfe6ee"/><path d="M875 593L850 638L900 638Z" fill="#dfe6ee"/><path d="M875 745L850 700L900 700Z" fill="#dfe6ee"/>
+
+</g><path d="M674.5 207L674.5 185" stroke="#5cb8ff" stroke-width="3" stroke-dasharray="2 7" stroke-linecap="round"/><circle cx="674.5" cy="207" r="6" fill="#5cb8ff"/>
+<rect x="24" y="680" width="290" height="136" rx="16" fill="#24262b" stroke="#ff5a50" stroke-width="3"/>
+<text x="44" y="716" font-size="24" fill="#ff5a50" font-weight="800">RED</text>
+<text x="294" y="715" font-size="16" fill="#9aa1ac" text-anchor="end">menus: back</text>
+<text x="44" y="754" font-size="18" fill="#f2f4f7">drop a bomb</text>
+<text x="44" y="786" font-size="16" fill="#9aa1ac">its lamp: bombs are left</text>
+<rect x="330" y="680" width="330" height="136" rx="16" fill="#24262b" stroke="#35f06a" stroke-width="3"/>
+<text x="350" y="716" font-size="24" fill="#35f06a" font-weight="800">GREEN</text>
+<text x="640" y="715" font-size="16" fill="#9aa1ac" text-anchor="end">menus: OK</text>
+<text x="350" y="754" font-size="18" fill="#f2f4f7">fire the gun</text>
+<text x="350" y="786" font-size="16" fill="#9aa1ac">its lamp: rounds are left</text>
+<rect x="676" y="680" width="300" height="136" rx="16" fill="#24262b" stroke="#dfe6ee" stroke-width="3"/>
+<text x="696" y="716" font-size="24" fill="#dfe6ee" font-weight="800">D-PAD</text>
+<text x="956" y="715" font-size="16" fill="#9aa1ac" text-anchor="end">menus: choose</text>
+<text x="696" y="754" font-size="18" fill="#f7d417" font-weight="700">down / up</text>
+<text x="800" y="754" font-size="18" fill="#f2f4f7">nose up / down</text>
+<text x="696" y="786" font-size="18" fill="#f7d417" font-weight="700">right / left</text>
+<text x="800" y="786" font-size="18" fill="#f2f4f7">faster / slower</text>
+<path d="M294.5 575L190 676" stroke="#ff5a50" stroke-width="3" stroke-dasharray="2 7" stroke-linecap="round"/><circle cx="294.5" cy="575" r="6" fill="#ff5a50"/>
+<path d="M412 575L496 676" stroke="#35f06a" stroke-width="3" stroke-dasharray="2 7" stroke-linecap="round"/><circle cx="412" cy="575" r="6" fill="#35f06a"/>
+<path d="M733.5 590L834 676" stroke="#17181b" stroke-width="8" stroke-linecap="round"/><circle cx="733.5" cy="590" r="9" fill="#17181b"/>
+<path d="M733.5 590L834 676" stroke="#dfe6ee" stroke-width="3" stroke-dasharray="2 7" stroke-linecap="round"/><circle cx="733.5" cy="590" r="6" fill="#dfe6ee"/>
+</svg>
